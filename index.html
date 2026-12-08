@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hadi Fitness Pro</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin: 0; padding: 20px; background-color: #f4f6f9; }
+        .container { max-width: 650px; margin: auto; background: white; padding: 25px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        .brand-header { text-align: center; color: #007bff; margin-bottom: 20px; border-bottom: 2px solid #eee; padding-bottom: 10px; }
+        .brand-header h1 { margin: 0; font-size: 2rem; letter-spacing: 1px; }
+        .brand-header p { margin: 5px 0 0; color: #666; font-size: 1.1rem; }
+        h2, h3 { text-align: center; color: #333; }
+        input, select, textarea, button { width: 100%; padding: 12px; margin: 10px 0; border: 1px solid #ccc; border-radius: 6px; box-sizing: border-box; font-size: 1rem; }
+        button { background-color: #007bff; color: white; border: none; cursor: pointer; font-weight: bold; transition: background 0.2s; }
+        button:hover { background-color: #0056b3; }
+        .btn-register { background-color: #28a745; }
+        .btn-register:hover { background-color: #218838; }
+        .btn-danger { background-color: #dc3545; }
+        .btn-danger:hover { background-color: #c82333; }
+        .view { display: none; }
+        .active { display: block; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th, td { border: 1px solid #ddd; padding: 12px; text-align: center; }
+        th { background-color: #f8f9fa; color: #333; }
+        .program-box { background: #e7f3fe; border-right: 5px solid #2196F3; padding: 15px; border-radius: 6px; margin-top: 15px; }
+        .task-input-group { margin-top: 10px; border-top: 1px dashed #ccc; padding-top: 10px; }
+    </style>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+</head>
+<body>
+
+<div class="container">
+    <div class="brand-header">
+        <h1>Hadi Fitness</h1>
+        <p>نظام التدريب والمتابعة الاحترافي</p>
+    </div>
+
+    <!-- Auth View -->
+    <div id="auth-view" class="view active">
+        <h2>تسجيل الدخول</h2>
+        <input type="text" id="auth-id" placeholder="اسم المستخدم أو admin">
+        <input type="password" id="auth-pass" placeholder="كلمة المرور">
+        <button onclick="handleLogin()">دخول</button>
+        <p style="text-align: center;">ليس لديك حساب؟ <button type="button" onclick="switchView('register-view')" style="background:none; color:#007bff; border:none; padding:0; width:auto; display:inline; text-decoration:underline; cursor:pointer;">إنشاء حساب جديد</button></p>
+    </div>
+
+    <!-- Register View -->
+    <div id="register-view" class="view">
+        <h2>إنشاء حساب متدرب</h2>
+        <input type="text" id="reg-id" placeholder="اسم المستخدم الجديد">
+        <input type="text" id="reg-name" placeholder="الاسم الكامل">
+        <input type="password" id="reg-pass" placeholder="كلمة المرور">
+        <button type="button" class="btn-register" onclick="handleRegister()">تسجيل الحساب</button>
+        <button type="button" onclick="switchView('auth-view')" style="background-color: #6c757d;">العودة لتسجيل الدخول</button>
+    </div>
+
+    <!-- Admin View -->
+    <div id="admin-view" class="view">
+        <h2>لوحة تحكم الكوتش</h2>
+        <h3>قائمة الأبطال</h3>
+        <table id="trainees-table">
+            <thead>
+                <tr>
+                    <th>المعرف</th>
+                    <th>الاسم</th>
+                    <th>الوزن الحالي</th>
+                    <th>المهام والتحكم</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+        <br>
+        <button type="button" class="btn-danger" onclick="logout()">تسجيل الخروج</button>
+    </div>
+
+    <!-- Trainee View -->
+    <div id="trainee-view" class="view">
+        <h2>لوحة تحكم البطل</h2>
+        <h3 id="welcome-msg"></h3>
+        <div class="program-box">
+            <p><strong>برنامجك التدريبي والمهام الحالية:</strong></p>
+            <p id="current-program" style="white-space: pre-line;"></p>
+        </div>
+        <hr style="margin: 20px 0;">
+        <h4>تحديث الوزن اليومي</h4>
+        <input type="number" id="daily-weight" placeholder="أدخل وزنك بالكجم">
+        <button type="button" onclick="updateWeight()">حفظ الوزن</button>
+        <br>
+        <button type="button" class="btn-danger" onclick="logout()">تسجيل الخروج</button>
+    </div>
+</div>
+
+<script>
+    const firebaseConfig = {
+        databaseURL: "https://hadi-fitness-default-rtdb.europe-west1.firebasedatabase.app/"
+    };
+    if (!firebase.apps.length) {
+        firebase.initializeApp(firebaseConfig);
+    }
+    const database = firebase.database().ref('trainees');
+
+    let currentUser = null;
+
+    const predefinedTasks = [
+        "كارديو 30 دقيقة + تركيز على عضلات البطن",
+        "تمرين الجزء العلوي (Upper Body) + عالي البروتين",
+        "راحة إيجابية + شرب 3 لتر ماء",
+        "تمرين الجزء السفلي (Leg Day) + تقليل الكربوهيدرات"
+    ];
+
+    function switchView(viewId) {
+        document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+        document.getElementById(viewId).classList.add('active');
+    }
+
+    function handleRegister() {
+        const id = document.getElementById('reg-id').value.trim();
+        const name = document.getElementById('reg-name').value.trim();
+        const pass = document.getElementById('reg-pass').value.trim();
+
+        if(!id || !name || !pass) {
+            alert("يرجى تعبئة جميع الحقول");
+            return;
+        }
+
+        database.child(id).once('value').then(snap => {
+            if(snap.exists()) {
+                alert("اسم المستخدم موجود مسبقاً، اختر اسماً آخر.");
+                return;
+            }
+            database.child(id).set({
+                name: name,
+                password: pass,
+                role: 'trainee',
+                weight: "غير مسجل",
+                program: "لم يتم تحديد مهام بعد."
+            }).then(() => {
+                alert("تم إنشاء حسابك بنجاح يا بطل!");
+                currentUser = { username: id, name: name, role: 'trainee' };
+                switchView('trainee-view');
+                loadTraineeDashboard();
+                document.getElementById('reg-id').value = '';
+                document.getElementById('reg-name').value = '';
+                document.getElementById('reg-pass').value = '';
+            });
+        }).catch(error => {
+            alert("خطأ في قاعدة البيانات: " + error.message);
+        });
+    }
+
+    function handleLogin() {
+        const id = document.getElementById('auth-id').value.trim();
+        const pass = document.getElementById('auth-pass').value.trim();
+
+        if(!id || !pass) {
+            alert("يرجى تعبئة الحقلين");
+            return;
+        }
+
+        if(id === "admin" && pass === "admin") {
+            currentUser = { role: "admin" };
+            switchView('admin-view');
+            loadAdminDashboard();
+            return;
+        }
+
+        database.child(id).once('value').then(snap => {
+            const user = snap.val();
+            if(user && user.password === pass) {
+                currentUser = user;
+                currentUser.username = id;
+                switchView('trainee-view');
+                loadTraineeDashboard();
+            } else {
+                alert("بيانات الدخول غير صحيحة، تأكد من الاسم وكلمة المرور.");
+            }
+        });
+    }
+
+    function loadAdminDashboard() {
+        const tbody = document.querySelector('#trainees-table tbody');
+        
+        database.on('value', snap => {
+            tbody.innerHTML = '';
+            snap.forEach(childSnap => {
+                const id = childSnap.key;
+                if(id === "admin") return; 
+                const data = childSnap.val();
+                if(!data || data.role !== 'trainee') return;
+
+                let optionsHtml = '<select onchange="selectTask(\'' + id + '\', this.value)">';
+                optionsHtml += '<option value="">اختر مهمة جاهزة...</option>';
+                predefinedTasks.forEach(task => {
+                    optionsHtml += '<option value="' + task + '">' + task + '</option>';
+                });
+                optionsHtml += '</select>';
+
+                tbody.innerHTML += '<tr>' +
+                    '<td>' + id + '</td>' +
+                    '<td>' + (data.name || '') + '</td>' +
+                    '<td>' + (data.weight || 'غير مسجل') + '</td>' +
+                    '<td>' +
+                        optionsHtml +
+                        '<div class="task-input-group">' +
+                            '<textarea id="custom-task-' + id + '" placeholder="أو اكتب تمريناً يدوياً هنا..."></textarea>' +
+                            '<button type="button" onclick="assignCustomTask(\'' + id + '\')" style="background-color:#28a745; margin-top:5px;">حفظ التمرين اليدوي</button>' +
+                        '</div>' +
+                        '<button type="button" class="btn-danger" onclick="deleteTrainee(\'' + id + '\')" style="margin-top:10px; width:100%;">حذف الحساب</button>' +
+                    '</td>' +
+                '</tr>';
+            });
+        });
+    }
+
+    window.selectTask = function(traineeId, taskDescription) {
+        if(!taskDescription) return;
+        database.child(traineeId + '/program').set(taskDescription).then(() => {
+            alert("تم تعيين المهمة المختارة بنجاح!");
+        });
+    }
+
+    window.assignCustomTask = function(traineeId) {
+        const customText = document.getElementById('custom-task-' + traineeId).value;
+        if(!customText.trim()) {
+            alert("يرجى كتابة نص التمرين أولاً");
+            return;
+        }
+        database.child(traineeId + '/program').set(customText).then(() => {
+            alert("تم تحديث البرنامج بالتمرين اليدوي بنجاح!");
+            document.getElementById('custom-task-' + traineeId).value = '';
+        });
+    }
+
+    window.deleteTrainee = function(traineeId) {
+        if(confirm("هل أنت متأكد من حذف حساب المتدرب: " + traineeId + "؟")) {
+            database.child(traineeId).remove().then(() => {
+                alert("تم حذف الحساب بنجاح.");
+            });
+        }
+    }
+
+    function loadTraineeDashboard() {
+        document.getElementById('welcome-msg').innerText = "أهلاً بك يا كابتن " + currentUser.name + "!";
+        
+        database.child(currentUser.username).on('value', snap => {
+            const data = snap.val();
+            if(data) {
+                document.getElementById('current-program').innerText = data.program || "لم يتم تحديد مهام بعد.";
+            }
+        });
+    }
+
+    window.updateWeight = function() {
+        const weight = document.getElementById('daily-weight').value.trim();
+        if(!weight) {
+            alert("يرجى إدخال الوزن أولاً");
+            return;
+        }
+
+        database.child(currentUser.username + '/weight').set(weight + " كجم").then(() => {
+            alert("تم حفظ وزنك الجديد!");
+            document.getElementById('daily-weight').value = '';
+        });
+    }
+
+    function logout() {
+        currentUser = null;
+        document.getElementById('auth-id').value = '';
+        document.getElementById('auth-pass').value = '';
+        switchView('auth-view');
+    }
+</script>
+</body>
+</html>
